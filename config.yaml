@@ -10,8 +10,10 @@
 # for rationale and revision history.
 
 workspace:
-  home_to_target_cm: 7.0
-  workspace_boundary_cm: 7.0  # raw movement past this from home = boundary_crossed
+  home_to_target_cm: 8.0
+  # The workspace boundary (raw movement this far from home ends the trial
+  # as "boundary") is not set separately: it always equals home_to_target_cm
+  # (see vmr/geometry.py GeometryParams.from_config).
   cursor_radius_mm: 0.5
   home_radius_mm: 2.5
   target_radius_mm: 5.0
@@ -34,7 +36,7 @@ landmarks:
   # (matches the paper; also matches signed_angular_error in geometry.py)
 
 rotation:
-  adaptation_deg: 60.0
+  adaptation_deg: 45.0
   adaptation_direction: clockwise
   # positive rotation_deg always means "clockwise" throughout this codebase
   report_training_range_deg: [-30.0, 30.0]  # pure-random uniform, resampled every trial
@@ -64,13 +66,18 @@ trial_counts:
     regular_per_cycle: 40
     aim_report_per_cycle: 4
     return_to_baseline_per_cycle: 4
+    # Fixed order within each cycle, identical for every subject:
+    # all regular trials, then all aim-report trials, then all return-to-baseline.
     n_cycles: 1  # to-decide.md #3 — change here to run more cycles
   post_adaptation:
     exclusion: 16
     readaptation: 16
     inclusion: 16
-    # fixed order for all subjects (to-decide.md #7):
-    order: [exclusion, readaptation, inclusion]
+    # Order depends on the last digit of the subject ID (counterbalancing):
+    # odd ID  -> version E (exclusion first); even ID -> version I (inclusion first).
+    # The ID must end in a digit; the program refuses it otherwise.
+    order_odd_id: [exclusion, readaptation, inclusion]
+    order_even_id: [inclusion, readaptation, exclusion]
 
 randomization:
   # v1: pure random, no additional constraints (to-decide.md #5, #6)

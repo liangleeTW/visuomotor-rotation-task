@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import sys
+import warnings
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -73,8 +74,27 @@ _MIN_PLAUSIBLE_MM = 100.0
 _MAX_PLAUSIBLE_MM = 2000.0
 
 
+def experiment_display_id(quartz_module) -> int:
+    """The Quartz display ID the experiment runs on: the first external
+    (non-built-in) display if one is connected, otherwise the main display.
+    An external monitor is used whether or not macOS has it set as Main
+    Display. Raises if Quartz itself fails (callers catch this)."""
+    try:
+        err, ids, count = quartz_module.CGGetActiveDisplayList(16, None, None)
+    except AttributeError:  # Quartz stand-in without display listing
+        return quartz_module.CGMainDisplayID()
+    if err == 0:
+        externals = [d for d in ids[:count] if not quartz_module.CGDisplayIsBuiltin(d)]
+        if len(externals) > 1:
+            warnings.warn(f"{len(externals)} external displays connected; using the first one")
+        if externals:
+            return externals[0]
+    return quartz_module.CGMainDisplayID()
+
+
 def detect_physical_size_mm(quartz_module=None) -> tuple[float, float] | None:
-    """Auto-detect the main display's physical size in mm via Quartz.
+    """Auto-detect the experiment display's physical size in mm via Quartz
+    (the display chosen by experiment_display_id).
     Returns None (never raises) if Quartz isn't available (non-macOS, or
     not installed) or the reported size is missing/implausible — callers
     should fall back to manual calibration in that case."""
@@ -84,7 +104,7 @@ def detect_physical_size_mm(quartz_module=None) -> tuple[float, float] | None:
         except ImportError:
             return None
     try:
-        display_id = quartz_module.CGMainDisplayID()
+        display_id = experiment_display_id(quartz_module)
         size = quartz_module.CGDisplayScreenSize(display_id)
         width_mm, height_mm = size.width, size.height
     except Exception:
@@ -96,9 +116,10 @@ def detect_physical_size_mm(quartz_module=None) -> tuple[float, float] | None:
     return (width_mm, height_mm)
 
 
-def detect_main_display_resolution_px(quartz_module=None) -> tuple[int, int] | None:
-    """Pixel resolution of the main display (whichever one currently
-    holds the menu bar), via Quartz. Returns None on any failure.
+def detect_experiment_display_resolution_px(quartz_module=None) -> tuple[int, int] | None:
+    """Pixel resolution of the experiment display (external monitor if
+    connected, else the main display; see experiment_display_id), via
+    Quartz. Returns None on any failure.
 
     Used by vmr/orchestration.py::resolve_display_index to figure out
     which pygame/SDL display index corresponds to the same physical
@@ -112,7 +133,7 @@ def detect_main_display_resolution_px(quartz_module=None) -> tuple[int, int] | N
         except ImportError:
             return None
     try:
-        display_id = quartz_module.CGMainDisplayID()
+        display_id = experiment_display_id(quartz_module)
         width = quartz_module.CGDisplayPixelsWide(display_id)
         height = quartz_module.CGDisplayPixelsHigh(display_id)
     except Exception:

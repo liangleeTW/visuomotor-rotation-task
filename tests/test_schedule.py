@@ -155,12 +155,45 @@ def test_baseline_instruction_shown_once_for_whole_phase(schedule):
     assert all(t.show_instruction is False for t in baseline[1:])
 
 
-def test_adaptation_report_and_rtb_instructions_shown_every_time(schedule):
-    for t in schedule.trials:
-        if t.trial_type in ("adaptation_report", "adaptation_return_to_baseline"):
-            assert t.show_instruction is True
-        if t.trial_type == "adaptation_regular":
-            assert t.show_instruction is False
+def test_adaptation_report_and_rtb_instructions_shown_only_first_time(schedule):
+    adapt = schedule.by_phase("adaptation")
+    shown = [t.trial_type for t in adapt if t.show_instruction]
+    n_cycles = CFG.trial_counts.adaptation.n_cycles
+    assert shown == ["adaptation_report", "adaptation_return_to_baseline"] * n_cycles
+
+
+def test_adaptation_trial_type_order_is_fixed_and_same_for_every_seed():
+    ac = CFG.trial_counts.adaptation
+    expected = (
+        ["adaptation_regular"] * ac.regular_per_cycle
+        + ["adaptation_report"] * ac.aim_report_per_cycle
+        + ["adaptation_return_to_baseline"] * ac.return_to_baseline_per_cycle
+    ) * ac.n_cycles
+    for seed in (1, 2, 3):
+        adapt = build_schedule(CFG, seed=seed).by_phase("adaptation")
+        assert [t.trial_type for t in adapt] == expected
+
+
+def _post_block_order(subject_id):
+    post = build_schedule(CFG, seed=7, subject_id=subject_id).by_phase("post_adaptation")
+    blocks = []
+    for t in post:
+        if not blocks or blocks[-1] != t.trial_type:
+            blocks.append(t.trial_type)
+    return blocks, {t.post_adaptation_order for t in post}
+
+
+def test_odd_subject_id_gets_exclusion_first():
+    assert _post_block_order("1025") == (["post_exclusion", "post_readaptation", "post_inclusion"], {"E"})
+
+
+def test_even_subject_id_gets_inclusion_first():
+    assert _post_block_order("1020") == (["post_inclusion", "post_readaptation", "post_exclusion"], {"I"})
+
+
+def test_subject_id_without_trailing_digit_is_refused():
+    with pytest.raises(ValueError):
+        build_schedule(CFG, seed=7, subject_id="S01a")
 
 
 def test_post_adaptation_instruction_shown_once_per_contiguous_block(schedule):

@@ -60,13 +60,11 @@ that will not show up as an obvious bug, only as noisier/biased angle data.
   not startling using the familiarization block.
 - Keyboard positioned so only the **experimenter** can reach it (SPACE
   confirm + report-entry keys are experimenter-only, never participant-facing)
-- **If using an external/extended monitor**: set it as the **Main Display**
-  in System Settings → Displays → Arrangement (drag the menu-bar strip onto
-  it) *before* launching. The app opens fullscreen on whichever display is
-  Main — it does not default to the built-in MacBook screen, and does not
-  default to "whichever monitor is bigger" either (to-decide.md #31). With
-  only one display connected, there's nothing to set — it's automatically
-  Main and the app uses it.
+- **If using an external/extended monitor**: connect it (extended, not
+  mirrored) *before* launching. The app always opens fullscreen on the
+  external monitor when one is connected, whether or not it is Main Display,
+  and reads its physical size for px/cm. With only the laptop screen,
+  there's nothing to set.
 
 ## Task-specific gotchas
 - **Landmark sign convention**: negative = counterclockwise from target,
@@ -83,7 +81,7 @@ that will not show up as an obvious bug, only as noisier/biased angle data.
   white cursor is outside home and remind them verbally.
 - **Starting spot on the trackpad**: the cursor always starts on home no
   matter where the finger is, so a finger resting near the trackpad's
-  edge can run out of surface before completing the 7 cm reach. Mark a
+  edge can run out of surface before completing the 8 cm reach. Mark a
   starting spot near the middle of the trackpad, and check in the pilot
   that full reaches up, down, left and right all fit (up/down is the
   tighter direction on the Magic Trackpad).
@@ -143,7 +141,8 @@ the first pilot subject.
 - [ ] Do Not Disturb on, other apps closed
 - [ ] Display brightness fixed, True Tone & Night Shift off
 - [ ] Power adapter connected
-- [ ] External monitor (if used) set as Main Display before launching
+- [ ] External monitor (if used) connected, extended (not mirrored), before launching
+- [ ] Participant ID ends in a digit (odd = exclusion first, even = inclusion first)
 - [ ] Keyboard input source set to ABC / U.S. (not a Chinese input method),
       so typed participant IDs and aim reports reach the experiment
 - [ ] Subject ID / filename entered and confirmed on disk; if a duplicate

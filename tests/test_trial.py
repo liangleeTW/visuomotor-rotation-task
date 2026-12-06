@@ -101,6 +101,16 @@ def test_hit_at_good_speed():
     assert runner.result.movement_angle_at_50pct_reach == pytest.approx(0.0, abs=1.0)
 
 
+def test_post_exclusion_hit_is_scored_but_silent():
+    spec = make_spec(trial_type="post_exclusion", rotation_deg=None, cursor_visible=False)
+    played = []
+    runner = TrialRunner(spec, CFG, GP, play_sound=played.append)
+    t = hold_at_home(runner, 0.0)
+    move_straight_to_target(runner, t, duration_s=0.5)
+    assert runner.end_reason == HIT
+    assert played == ["go_beep"]
+
+
 def test_hit_too_fast():
     spec = make_spec()
     runner = TrialRunner(spec, CFG, GP)

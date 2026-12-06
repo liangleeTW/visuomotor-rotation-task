@@ -16,7 +16,7 @@ from vmr.display_calibration import (
     Calibration,
     compute_px_per_cm,
     detect_calibration,
-    detect_main_display_resolution_px,
+    detect_experiment_display_resolution_px,
     detect_physical_size_mm,
     load_calibration,
     resolve_calibration,
@@ -110,17 +110,17 @@ def test_detect_physical_size_mm_none_on_exception():
 
 
 # ---------------------------------------------------------------------------
-# detect_main_display_resolution_px (to-decide.md #31)
+# detect_experiment_display_resolution_px (to-decide.md #31)
 # ---------------------------------------------------------------------------
 
 
-def test_detect_main_display_resolution_px():
-    result = detect_main_display_resolution_px(quartz_module=_FakeQuartz(width_px=1920, height_px=1080))
+def test_detect_experiment_display_resolution_px():
+    result = detect_experiment_display_resolution_px(quartz_module=_FakeQuartz(width_px=1920, height_px=1080))
     assert result == (1920, 1080)
 
 
-def test_detect_main_display_resolution_px_none_on_exception():
-    assert detect_main_display_resolution_px(quartz_module=_FakeQuartz(raise_error=True)) is None
+def test_detect_experiment_display_resolution_px_none_on_exception():
+    assert detect_experiment_display_resolution_px(quartz_module=_FakeQuartz(raise_error=True)) is None
 
 
 # ---------------------------------------------------------------------------

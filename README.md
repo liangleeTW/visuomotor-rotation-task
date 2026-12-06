@@ -4,7 +4,7 @@ A center-out reaching task with a visuomotor rotation and explicit
 aiming reports (Taylor, Krakauer & Ivry, 2014 design), run locally on a Mac
 with pygame. The participant slides a finger on a trackpad, hidden under an
 occluder, to move a cursor from the screen centre to a target. In some
-blocks the cursor's movement is rotated 60° clockwise relative to the hand,
+blocks the cursor's movement is rotated 45° clockwise relative to the hand,
 and on some trials the participant says aloud where they are aiming before
 reaching.
 
@@ -18,12 +18,12 @@ Other documents:
 
 | Item | Notes |
 |---|---|
-| Mac running macOS | Screen size and the "Main Display" are detected through macOS APIs. Keep the power adapter connected during sessions. |
+| Mac running macOS | Screen size and which screen to use are detected through macOS APIs. Keep the power adapter connected during sessions. |
 | Apple Magic Trackpad 3 | Charged or wired, paired, placed at a fixed marked position on the table. |
 | Occluder | Hides the hand and trackpad from the participant. Must not touch the trackpad surface. |
 | Headphones | For the go beep, hit bell and miss buzz. |
 | Keyboard | Reachable by the **experimenter only**. Used for the start screen, SPACE to continue, and typing aim reports. |
-| External monitor (optional) | Must be set as **Main Display** before launch (see [Multi-monitor](#multi-monitor)). |
+| External monitor (optional) | Used automatically whenever it is connected (see [Multi-monitor](#multi-monitor)). |
 
 Several macOS settings (trackpad gestures, pointer acceleration, Do Not
 Disturb, True Tone, etc.) **must** be changed before the first session.
@@ -187,7 +187,7 @@ instead of crashing.
 
 **Display calibration (px/cm) is automatic.** Each time a block starts, the
 program reads the screen's physical size from macOS and converts the task's
-real-world distances (e.g. target 7 cm from home) into pixels. Nothing to
+real-world distances (e.g. target 8 cm from home) into pixels. Nothing to
 set up. If a monitor reports its size wrongly (reaches feel too long or too
 short), override it once with a ruler measurement:
 
@@ -212,8 +212,8 @@ experimenter launches the next one.
 flowchart LR
     F["<b>1. Familiarization</b><br/>16 trials<br/>no rotation<br/>learn the reaching movement"]
     B["<b>2. Baseline</b><br/>80 trials<br/>no consistent rotation<br/>normal + no-cursor trials,<br/>then aim-report practice"]
-    A["<b>3. Adaptation</b><br/>48 trials per cycle, 1 cycle<br/>cursor rotated 60° clockwise<br/>with occasional aim-report and<br/>no-cursor test trials"]
-    P["<b>4. Post-adaptation</b><br/>48 trials<br/>'don't use adjustment' test,<br/>re-adaptation,<br/>'use adjustment' test"]
+    A["<b>3. Adaptation</b><br/>48 trials per cycle, 1 cycle<br/>cursor rotated 45° clockwise<br/>40 regular, then 4 aim-report,<br/>then 4 no-cursor test trials"]
+    P["<b>4. Post-adaptation</b><br/>48 trials<br/>'don't use' and 'use adjustment'<br/>tests around re-adaptation;<br/>order set by participant ID"]
     F --> B --> A --> P
 ```
 
@@ -266,32 +266,38 @@ flowchart LR
 
 No new instruction screen appears between the two parts of baseline.
 
-**Adaptation** (60° clockwise rotation throughout)
-
-```mermaid
-flowchart TD
-    S["Block starts<br/>(no instruction screen, see to-decide.md item 27)"] --> N{"Next trial in the<br/>random order of 48"}
-    N -- "40 of 48" --> R["Regular trial<br/>rotated cursor visible"]
-    N -- "4 of 48" --> IR["Instruction screen:<br/>say where you'll aim, then wait for the beep"] --> AR["Aim-report trial<br/>number ring, rotated cursor visible"]
-    N -- "4 of 48" --> IN["Instruction screen:<br/>don't use the adjustment you learned"] --> NC["No-cursor test trial<br/>cursor hidden during the reach"]
-    R --> M{"More trials?"}
-    AR --> M
-    NC --> M
-    M -- "yes" --> N
-    M -- "no" --> E["End"]
-```
-
-With more than one cycle (`config.yaml` → `n_cycles`), the 48-trial mix
-repeats once per cycle.
-
-**Post-adaptation** (fixed order for everyone)
+**Adaptation** (45° clockwise rotation throughout; same trial order for everyone)
 
 ```mermaid
 flowchart LR
-    I1["Instruction screen:<br/>don't use the adjustment<br/>you learned"] --> X["16 'exclusion' trials<br/>cursor hidden"]
-    X --> R["16 re-adaptation trials<br/>60° rotation back on, cursor visible<br/>(no instruction screen, see to-decide.md item 27)"]
-    R --> I2["Instruction screen:<br/>use the adjustment<br/>you learned"] --> C["16 'inclusion' trials<br/>cursor hidden"] --> E["End"]
+    S["Block starts<br/>(no instruction screen, see to-decide.md item 27)"] --> R["40 regular trials<br/>rotated cursor visible"]
+    R --> IR["Instruction screen (once):<br/>say where you'll aim, then wait for the beep"] --> AR["4 aim-report trials<br/>number ring, rotated cursor visible"]
+    AR --> IN["Instruction screen (once):<br/>don't use the adjustment you learned"] --> NC["4 no-cursor test trials<br/>cursor hidden during the reach"]
+    NC --> E["End"]
 ```
+
+Only the target directions are random. With more than one cycle
+(`config.yaml` → `n_cycles`), the 48-trial sequence repeats once per cycle.
+
+**Post-adaptation** (order set by the last digit of the participant ID)
+
+The program picks the order itself and does not show it on screen. The
+participant ID must end in a digit. The `post_adaptation_order` column of
+`trials.csv` records which version ran (E or I).
+
+```mermaid
+flowchart LR
+    ID{"Last digit<br/>of the ID"} -- "odd: version E" --> X1["16 'exclusion'"] --> R1["16 re-adaptation"] --> C1["16 'inclusion'"]
+    ID -- "even (incl. 0): version I" --> C2["16 'inclusion'"] --> R2["16 re-adaptation"] --> X2["16 'exclusion'"]
+```
+
+- **Exclusion** (cursor hidden): instruction screen first, "don't use the
+  adjustment you learned". No bell or buzz at the end of the reach; hit or
+  miss is still recorded.
+- **Re-adaptation**: 45° rotation back on, cursor visible, no instruction
+  screen (to-decide.md item 27).
+- **Inclusion** (cursor hidden): instruction screen first, "use the
+  adjustment you learned".
 
 ### 4. A single trial
 
@@ -311,8 +317,8 @@ flowchart TD
 
     GO["<b>Go</b><br/>Red target shown (if not already) + beep"] --> MV["<b>Reach</b><br/>Screen: red target (+ number ring on report trials);<br/>cursor visible or hidden depending on trial kind;<br/>home circle disappears once the cursor leaves it"]
 
-    MV -- "cursor touches target" --> HIT["<b>Hit</b>: bell<br/>target turns green (400-600 ms reach),<br/>yellow (too fast) or blue (too slow)"]
-    MV -- "hand moves past 7 cm<br/>or 2 s since the beep" --> MISS["<b>Miss</b>: buzz<br/>target disappears"]
+    MV -- "cursor touches target" --> HIT["<b>Hit</b>: bell (none on exclusion trials)<br/>target turns green (400-600 ms reach),<br/>yellow (too fast) or blue (too slow)"]
+    MV -- "hand moves past the target distance (8 cm)<br/>or 2 s since the beep" --> MISS["<b>Miss</b>: buzz (none on exclusion trials)<br/>target disappears"]
 
     HIT --> FB["Feedback shown 300 ms"]
     MISS --> FB
@@ -329,11 +335,11 @@ participant still hears the bell or buzz and sees the target change.
 | baseline_veridical | Baseline | visible | none | no |
 | baseline_no_vision | Baseline | hidden | none | no |
 | baseline_report_training | Baseline | visible | random, 30° CCW to 30° CW | yes |
-| adaptation_regular | Adaptation | visible | 60° CW | no |
-| adaptation_report | Adaptation | visible | 60° CW | yes |
+| adaptation_regular | Adaptation | visible | 45° CW | no |
+| adaptation_report | Adaptation | visible | 45° CW | yes |
 | adaptation_return_to_baseline | Adaptation | hidden | none (not visible) | no |
 | post_exclusion | Post-adaptation | hidden | none (not visible) | no |
-| post_readaptation | Post-adaptation | visible | 60° CW | no |
+| post_readaptation | Post-adaptation | visible | 45° CW | no |
 | post_inclusion | Post-adaptation | hidden | none (not visible) | no |
 
 The "trial kind" names are the values in the `trial_type` column of
@@ -368,12 +374,14 @@ that block's `schedule.csv`) with `--seed` (`to-decide.md` #34).
 
 ### Multi-monitor
 
-The program opens full-screen on the display macOS calls **Main Display**
-(the one with the menu bar), not necessarily the laptop screen and not
-necessarily the larger one. To use an external monitor, open System
-Settings → Displays → Arrangement and drag the white menu-bar strip onto it
-before launching (`to-decide.md` #31). With one screen there is nothing to
-set.
+If an external monitor is connected, the program always opens full-screen
+on it, whether or not macOS has it set as Main Display; screen size (px/cm)
+is read from that same monitor. With no external monitor it uses the laptop
+screen. With two or more external monitors it uses the first one macOS
+lists and prints a warning in the Terminal. The screen is chosen when a
+block starts, so connect the monitor before launching. The manual ruler
+calibration (`python -m vmr.display_calibration`) still opens on display 0
+and is only needed if auto-detection fails.
 
 ## Data layout
 

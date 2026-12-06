@@ -23,7 +23,6 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.yaml"
 @dataclass(frozen=True)
 class WorkspaceConfig:
     home_to_target_cm: float
-    workspace_boundary_cm: float
     cursor_radius_mm: float
     home_radius_mm: float
     target_radius_mm: float
@@ -84,7 +83,8 @@ class PostAdaptationCounts:
     exclusion: int
     readaptation: int
     inclusion: int
-    order: tuple[str, ...]
+    order_odd_id: tuple[str, ...]
+    order_even_id: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -180,7 +180,8 @@ def load_config(path: str | Path | None = None) -> Config:
                 exclusion=tc["post_adaptation"]["exclusion"],
                 readaptation=tc["post_adaptation"]["readaptation"],
                 inclusion=tc["post_adaptation"]["inclusion"],
-                order=tuple(tc["post_adaptation"]["order"]),
+                order_odd_id=tuple(tc["post_adaptation"]["order_odd_id"]),
+                order_even_id=tuple(tc["post_adaptation"]["order_even_id"]),
             ),
         )
         audio = AudioConfig(**raw["audio"])
@@ -197,6 +198,14 @@ def load_config(path: str | Path | None = None) -> Config:
             "convention throughout vmr.geometry assumes positive rotation_deg "
             "means clockwise; a different value here would silently invert it"
         )
+
+    for name, order in (("order_odd_id", trial_counts.post_adaptation.order_odd_id),
+                        ("order_even_id", trial_counts.post_adaptation.order_even_id)):
+        if sorted(order) != ["exclusion", "inclusion", "readaptation"]:
+            raise ValueError(
+                f"trial_counts.post_adaptation.{name} must list exclusion, "
+                f"readaptation and inclusion exactly once each, got {list(order)}"
+            )
 
     if abs(workspace.hit_radius_mm - (workspace.target_radius_mm + workspace.cursor_radius_mm)) > 1e-9:
         raise ValueError(

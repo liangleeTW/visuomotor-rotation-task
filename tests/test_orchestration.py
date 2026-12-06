@@ -352,7 +352,7 @@ def test_resolve_display_index_falls_back_to_zero_when_detection_fails(recwarn):
     pg = _FakePygameForDisplay(num_displays=2, sizes=[(1512, 982), (1920, 1080)])
     quartz = _FakeQuartzForDisplay(width_px=0, height_px=0, raise_error=True)
     assert resolve_display_index(quartz_module=quartz, pygame_module=pg) == 0
-    assert any("could not determine the main display" in str(w.message) for w in recwarn.list)
+    assert any("could not determine the experiment display" in str(w.message) for w in recwarn.list)
 
 
 def test_run_block_resumes_without_rerunning_completed_trials(tmp_path, monkeypatch):

@@ -50,6 +50,10 @@ GOOD = "good"
 TOO_FAST = "too_fast"
 TOO_SLOW = "too_slow"
 
+# Trial types that play no hit/miss sound at the end of the reach (the go
+# beep still plays). Hit/miss is still scored and logged in end_reason.
+SILENT_OUTCOME_TRIAL_TYPES = frozenset({"post_exclusion"})
+
 
 class TrialPhase(Enum):
     HOME_HOLD = auto()
@@ -106,6 +110,7 @@ class TrialResult:
     movement_angle_at_50pct_reach: float | None
     movement_angle_initial_segment: float | None
     report_wait_max_drift_mm: float | None  # report trials only; how far the hidden cursor strayed from home
+    post_adaptation_order: str | None  # "E" (exclusion first) or "I" (inclusion first); post-adaptation only
 
 
 class TrialRunner:
@@ -281,11 +286,13 @@ class TrialRunner:
                 self.speed_feedback = TOO_SLOW
             else:
                 self.speed_feedback = GOOD
-            self.play_sound("hit_bell")
+            outcome_sound = "hit_bell"
         else:
             self.movement_time_ms = None
             self.speed_feedback = None
-            self.play_sound("miss_buzz")
+            outcome_sound = "miss_buzz"
+        if self.spec.trial_type not in SILENT_OUTCOME_TRIAL_TYPES:
+            self.play_sound(outcome_sound)
         self._end_feedback_start_t = t
         self.phase = TrialPhase.END_FEEDBACK
 
@@ -339,5 +346,6 @@ class TrialRunner:
             movement_angle_at_50pct_reach=angle_50,
             movement_angle_initial_segment=angle_init,
             report_wait_max_drift_mm=drift_mm,
+            post_adaptation_order=self.spec.post_adaptation_order,
         )
         self.phase = TrialPhase.DONE

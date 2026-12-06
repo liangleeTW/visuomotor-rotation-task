@@ -34,7 +34,7 @@ import pygame
 from vmr.audio import SoundBank
 from vmr.config import Config, load_config
 from vmr.display import Renderer
-from vmr.display_calibration import detect_main_display_resolution_px, resolve_calibration, save_calibration
+from vmr.display_calibration import detect_experiment_display_resolution_px, resolve_calibration, save_calibration
 from vmr.geometry import GeometryParams
 from vmr.input_device import CursorTracker, PygameRelativeMouse
 from vmr.logging_io import TrialLogger, save_config_snapshot
@@ -53,7 +53,7 @@ from vmr.menu import (
     normalize_subject_id,
     session_paths,
 )
-from vmr.schedule import Schedule, TrialSpec, build_schedule
+from vmr.schedule import Schedule, TrialSpec, build_schedule, post_adaptation_order
 from vmr.trial import FrameInput, TrialPhase, TrialRunner
 
 
@@ -111,8 +111,10 @@ def _resolution_matches(a: tuple[int, int], b: tuple[int, int], tolerance: int =
 
 
 def resolve_display_index(quartz_module=None, pygame_module=None) -> int:
-    """Which SDL/pygame display index corresponds to whichever display
-    macOS currently calls "Main" (has the menu bar).
+    """Which SDL/pygame display index corresponds to the experiment
+    display: the external monitor if one is connected (whether or not it is
+    set as Main Display), otherwise the main display — see
+    vmr.display_calibration.experiment_display_id.
 
     pygame's own default (display=0) is NOT reliably the same display —
     confirmed by testing: it stayed on the built-in MacBook panel even
@@ -132,10 +134,10 @@ def resolve_display_index(quartz_module=None, pygame_module=None) -> int:
     if pg.display.get_num_displays() <= 1:
         return 0
 
-    main_resolution = detect_main_display_resolution_px(quartz_module)
+    main_resolution = detect_experiment_display_resolution_px(quartz_module)
     if main_resolution is None:
         warnings.warn(
-            "could not determine the main display via Quartz; defaulting "
+            "could not determine the experiment display via Quartz; defaulting "
             "to display 0, which may not be the intended screen"
         )
         return 0
@@ -146,18 +148,18 @@ def resolve_display_index(quartz_module=None, pygame_module=None) -> int:
         return matches[0]
     if len(matches) > 1:
         warnings.warn(
-            f"multiple displays match the main display's resolution {main_resolution}; defaulting to display 0"
+            f"multiple displays match the experiment display's resolution {main_resolution}; defaulting to display 0"
         )
     else:
         warnings.warn(
-            f"no display matches the main display's resolution {main_resolution}; defaulting to display 0"
+            f"no display matches the experiment display's resolution {main_resolution}; defaulting to display 0"
         )
     return 0
 
 
 def open_display(windowed_size: tuple[int, int] | None) -> pygame.Surface:
-    """Opens the pygame window: fullscreen on whichever display macOS
-    currently considers Main (resolve_display_index), or the given size
+    """Opens the pygame window: fullscreen on the experiment display
+    (external monitor if connected; resolve_display_index), or the given size
     in a regular window for --windowed/dev use (always display 0 there —
     a dev window's exact screen doesn't matter)."""
     if windowed_size is not None:
@@ -264,7 +266,7 @@ def run_block(
     renderer = Renderer(screen, cfg.colors, params)
     sound_bank = SoundBank(cfg.audio)
 
-    schedule = build_schedule(cfg, seed=seed)
+    schedule = build_schedule(cfg, seed=seed, subject_id=subject_id if block_name == "post_adaptation" else None)
     block_trials: list[TrialSpec] = schedule.by_phase(block_name)
     if not block_trials:
         raise ValueError(f"unknown or empty block: {block_name!r}")
@@ -365,11 +367,13 @@ def run_interactive_menu(
                 block_name = handle_menu_key(selection, event.key)
         clock.tick(30)
 
+    cfg = load_config()
+    prompt = "Enter subject ID, then press Enter:"
     while True:
         entry = TextEntryState()
         confirmed = False
         while not confirmed:
-            draw_text_entry(screen, font, "Enter subject ID, then press Enter:", entry)
+            draw_text_entry(screen, font, prompt, entry)
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     raise QuitRequested
@@ -380,6 +384,14 @@ def run_interactive_menu(
             clock.tick(30)
 
         subject_id = normalize_subject_id(entry.text)  # to-decide.md #33: strip only, case preserved
+        if block_name == "post_adaptation":
+            # The ID's last digit picks the post-adaptation order (E/I);
+            # nothing about the version is shown on screen.
+            try:
+                post_adaptation_order(cfg, subject_id)
+            except ValueError:
+                prompt = "Subject ID must end in a digit. Enter subject ID again:"
+                continue
         status = check_existing_data(data_dir, subject_id, block_name)
         if status is None:
             return subject_id, block_name
@@ -409,6 +421,12 @@ def main() -> None:
 
     if args.subject and args.block:
         subject_id = normalize_subject_id(args.subject)  # to-decide.md #33
+        if args.block == "post_adaptation":
+            try:
+                post_adaptation_order(load_config(), subject_id)
+            except ValueError as e:
+                print(e)
+                return
         status = check_existing_data(args.data_dir, subject_id, args.block)
         if status is not None and not args.yes:
             print(

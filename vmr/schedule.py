@@ -9,11 +9,15 @@ Randomization policy (to-decide.md #5/#6, "pure random for now"):
       possible (this is what the spec's own "pseudorandom_order: true"
       already means, independent of the later "no extra constraints"
       decision).
-    - Trial-*type* composition within a mixed group (e.g. which of the 40
-      baseline trials are no-vision, or which of the 48 adaptation-cycle
-      trials are report/return-to-baseline probes) is a single full
-      shuffle — no additional constraints (no minimum spacing, no "not in
-      the first N", etc.), per the "pure random" decision.
+    - Trial-*type* composition within baseline (which of the 40 trials are
+      no-vision) is a single full shuffle — no additional constraints, per
+      the "pure random" decision.
+    - Adaptation trial types are NOT shuffled: each cycle runs all regular
+      trials, then all aim-report trials, then all return-to-baseline
+      trials, identically for every subject (only target angles vary).
+    - Post-adaptation sub-block order is counterbalanced by the last digit
+      of the subject ID (odd -> version E, exclusion first; even -> version
+      I, inclusion first); see post_adaptation_order().
 
 Instruction-screen timing (to-decide.md #26): the spec is explicit that
 some instructions repeat before every occurrence of a trial type
@@ -53,14 +57,17 @@ _TRIAL_TYPE_SPEC = {
     "baseline_no_vision": ("baseline", None, False, False, "baseline", "once_per_phase"),
     "baseline_report_training": ("baseline", _RANDOM_ROTATION, True, True, "baseline", "once_per_phase"),
     "adaptation_regular": ("adaptation", _FIXED_ROTATION, True, False, None, None),
-    "adaptation_report": ("adaptation", _FIXED_ROTATION, True, True, "adaptation_report", "once_per_trial"),
+    # Report and return-to-baseline trials come as contiguous runs within a
+    # cycle (fixed order), so their instruction is shown before the first
+    # trial of each run only.
+    "adaptation_report": ("adaptation", _FIXED_ROTATION, True, True, "adaptation_report", "once_per_block"),
     "adaptation_return_to_baseline": (
         "adaptation",
         None,
         False,
         False,
         "adaptation_return_to_baseline",
-        "once_per_trial",
+        "once_per_block",
     ),
     "post_exclusion": ("post_adaptation", None, False, False, "post_exclusion", "once_per_block"),
     # post_readaptation has no distinct spoken instruction in the spec
@@ -84,6 +91,7 @@ class TrialSpec:
     instruction_key: str | None
     cycle_index: int | None = None
     probe_index: int | None = None
+    post_adaptation_order: str | None = None  # "E" or "I"; post-adaptation trials only
 
 
 @dataclass
@@ -142,6 +150,7 @@ def _make_trial(
     is_first_trial_in_phase: bool,
     cycle_index: int | None = None,
     probe_index: int | None = None,
+    post_adaptation_order: str | None = None,
 ) -> TrialSpec:
     phase, _, cursor_visible, needs_report, instruction_key, scope = _TRIAL_TYPE_SPEC[trial_type]
     if scope == "once_per_phase":
@@ -164,6 +173,7 @@ def _make_trial(
         instruction_key=instruction_key if show_instruction else None,
         cycle_index=cycle_index,
         probe_index=probe_index,
+        post_adaptation_order=post_adaptation_order,
     )
 
 
@@ -223,12 +233,12 @@ def build_adaptation(cfg: Config, rng: random.Random) -> list[TrialSpec]:
     rotation_deg = cfg.rotation.adaptation_deg
     idx = 0
     for cycle in range(ac.n_cycles):
+        # Fixed order, same for every subject: regular -> report -> RTB.
         labels = (
             ["adaptation_regular"] * ac.regular_per_cycle
             + ["adaptation_report"] * ac.aim_report_per_cycle
             + ["adaptation_return_to_baseline"] * ac.return_to_baseline_per_cycle
         )
-        rng.shuffle(labels)
 
         regular_targets = iter(balanced_pseudorandom_targets(rng, angles, ac.regular_per_cycle))
         report_targets = iter(balanced_pseudorandom_targets(rng, angles, ac.aim_report_per_cycle))
@@ -257,7 +267,7 @@ def build_adaptation(cfg: Config, rng: random.Random) -> list[TrialSpec]:
                     idx,
                     target,
                     rotation,
-                    is_first_of_contiguous_run=False,  # unused for once_per_trial/None scopes here
+                    is_first_of_contiguous_run=(pos == 0 or labels[pos - 1] != label),
                     is_first_trial_in_phase=(idx == 0),
                     cycle_index=cycle,
                     probe_index=probe_index,
@@ -268,9 +278,33 @@ def build_adaptation(cfg: Config, rng: random.Random) -> list[TrialSpec]:
     return trials
 
 
-def build_post_adaptation(cfg: Config, rng: random.Random) -> list[TrialSpec]:
+def post_adaptation_order(cfg: Config, subject_id: str) -> tuple[str, tuple[str, ...]]:
+    """Counterbalanced post-adaptation sub-block order from the subject ID's
+    last character: odd digit -> ("E", exclusion first), even digit
+    (including 0) -> ("I", inclusion first). Raises ValueError if the ID
+    does not end in a digit, rather than guessing a version."""
+    last = subject_id.strip()[-1:] if subject_id else ""
+    if not last.isdigit():
+        raise ValueError(
+            f"subject ID {subject_id!r} must end in a digit: its last digit "
+            "decides the post-adaptation order (odd = E, even = I)"
+        )
+    pc = cfg.trial_counts.post_adaptation
+    if int(last) % 2 == 1:
+        return "E", pc.order_odd_id
+    return "I", pc.order_even_id
+
+
+def build_post_adaptation(cfg: Config, rng: random.Random, subject_id: str | None = None) -> list[TrialSpec]:
+    """`subject_id` decides the sub-block order (post_adaptation_order).
+    None is only for building a schedule without a subject (tests, schedule
+    inspection) and uses the odd-ID order (version E)."""
     trials: list[TrialSpec] = []
     pc = cfg.trial_counts.post_adaptation
+    if subject_id is None:
+        version, order = "E", pc.order_odd_id
+    else:
+        version, order = post_adaptation_order(cfg, subject_id)
     angles = list(cfg.targets.angles_deg)
     counts = {"exclusion": pc.exclusion, "readaptation": pc.readaptation, "inclusion": pc.inclusion}
     trial_type_by_key = {
@@ -281,7 +315,7 @@ def build_post_adaptation(cfg: Config, rng: random.Random) -> list[TrialSpec]:
     rotation_by_key = {"exclusion": None, "readaptation": cfg.rotation.adaptation_deg, "inclusion": None}
 
     idx = 0
-    for key in pc.order:  # fixed order, to-decide.md #7
+    for key in order:
         trial_type = trial_type_by_key[key]
         count = counts[key]
         block_targets = balanced_pseudorandom_targets(rng, angles, count)
@@ -294,6 +328,7 @@ def build_post_adaptation(cfg: Config, rng: random.Random) -> list[TrialSpec]:
                     rotation_by_key[key],
                     is_first_of_contiguous_run=(i == 0),
                     is_first_trial_in_phase=False,  # each sub-block has its own instruction, not phase-level
+                    post_adaptation_order=version,
                 )
             )
             idx += 1
@@ -301,10 +336,11 @@ def build_post_adaptation(cfg: Config, rng: random.Random) -> list[TrialSpec]:
     return trials
 
 
-def build_schedule(cfg: Config, seed: int | None = None) -> Schedule:
+def build_schedule(cfg: Config, seed: int | None = None, subject_id: str | None = None) -> Schedule:
     """Build the full session schedule. If `seed` is None, a fresh seed is
     drawn from OS randomness and recorded on the returned Schedule so the
-    session remains reproducible after the fact."""
+    session remains reproducible after the fact. `subject_id` sets the
+    post-adaptation order (see post_adaptation_order)."""
     if seed is None:
         seed = random.SystemRandom().randrange(2**32)
     rng = random.Random(seed)
@@ -313,5 +349,5 @@ def build_schedule(cfg: Config, seed: int | None = None) -> Schedule:
     trials.extend(build_familiarization(cfg, rng))
     trials.extend(build_baseline(cfg, rng))
     trials.extend(build_adaptation(cfg, rng))
-    trials.extend(build_post_adaptation(cfg, rng))
+    trials.extend(build_post_adaptation(cfg, rng, subject_id))
     return Schedule(seed=seed, trials=trials)

@@ -64,7 +64,9 @@ class GeometryParams:
             home_x_px=home_x_px,
             home_y_px=home_y_px,
             home_to_target_px=ws.home_to_target_cm * px_per_cm,
-            workspace_boundary_px=ws.workspace_boundary_cm * px_per_cm,
+            # Boundary tracks the target distance, so changing
+            # home_to_target_cm in config.yaml moves both together.
+            workspace_boundary_px=ws.home_to_target_cm * px_per_cm,
             home_radius_px=ws.home_radius_mm * px_per_mm,
             cursor_radius_px=ws.cursor_radius_mm * px_per_mm,
             target_radius_px=ws.target_radius_mm * px_per_mm,
